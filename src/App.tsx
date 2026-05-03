@@ -6,6 +6,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import Restaurants from "@/pages/restaurants";
 import RestaurantMenu from "@/pages/restaurant-menu";
+import LocationsPage from "@/pages/locations";
+import ReferralsPage from "@/pages/referrals";
+import ReportsPage from "@/pages/reports";
 import { ThemeProvider } from "@/components/theme-provider";
 
 function Router() {
@@ -13,6 +16,9 @@ function Router() {
     <Switch>
       <Route path="/" component={Restaurants} />
       <Route path="/restaurants/:id/menu" component={RestaurantMenu} />
+      <Route path="/locations" component={LocationsPage} />
+      <Route path="/referrals" component={ReferralsPage} />
+      <Route path="/reports" component={ReportsPage} />
       <Route component={NotFound} />
     </Switch>
   );

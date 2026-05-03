@@ -36,7 +36,7 @@ export function MenuFilters({ filters, onFilterChange }: MenuFiltersProps) {
   };
 
   return (
-    <div className="mb-6 bg-sidebar-background p-4 rounded-lg">
+    <div className="mb-6 bg-sidebar-background p-4 rounded-lg border border-sidebar-border">
       <div className="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4">
         <div className="flex-1">
           <label htmlFor="menu-search" className="block text-muted-foreground text-sm mb-1">
@@ -61,10 +61,7 @@ export function MenuFilters({ filters, onFilterChange }: MenuFiltersProps) {
           <label htmlFor="dish-type-filter" className="block text-muted-foreground text-sm mb-1">
             Dish Type
           </label>
-          <Select
-            value={filters.dishType}
-            onValueChange={handleDishTypeChange}
-          >
+          <Select value={filters.dishType} onValueChange={handleDishTypeChange}>
             <SelectTrigger id="dish-type-filter" className="bg-muted border-border text-foreground w-[180px]">
               <SelectValue placeholder="All Types" />
             </SelectTrigger>
@@ -72,7 +69,7 @@ export function MenuFilters({ filters, onFilterChange }: MenuFiltersProps) {
               <SelectItem value="all">All Types</SelectItem>
               <SelectItem value="main">Main Dishes</SelectItem>
               <SelectItem value="side">Side Dishes</SelectItem>
-              <SelectItem value="dessert">Desserts</SelectItem>
+              <SelectItem value="chicken">Chicken</SelectItem>
               <SelectItem value="drink">Drinks</SelectItem>
             </SelectContent>
           </Select>
@@ -81,10 +78,7 @@ export function MenuFilters({ filters, onFilterChange }: MenuFiltersProps) {
           <label htmlFor="status-filter" className="block text-muted-foreground text-sm mb-1">
             Status
           </label>
-          <Select
-            value={filters.status}
-            onValueChange={handleStatusChange}
-          >
+          <Select value={filters.status} onValueChange={handleStatusChange}>
             <SelectTrigger id="status-filter" className="bg-muted border-border text-foreground w-[180px]">
               <SelectValue placeholder="All Statuses" />
             </SelectTrigger>

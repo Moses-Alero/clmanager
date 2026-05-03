@@ -23,7 +23,6 @@ export async function apiRequest<T>(
   const headers = {
     "Content-Type": "application/json",
     abidoshaker: "secret",
-    "Access-Control-Allow-Origin": "*",
     ...options.headers,
   };
 

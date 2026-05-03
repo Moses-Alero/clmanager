@@ -35,7 +35,7 @@ export function Sidebar() {
   return (
     <aside className="hidden md:flex bg-sidebar-background w-64 flex-shrink-0 flex-col z-10 h-screen border-r border-sidebar-border">
       <div className="p-4 border-b border-sidebar-border flex items-center justify-center">
-        <h1 className="text-2xl font-bold text-primary">Choplink</h1>
+        <h1 className="text-2xl font-bold text-primary">Choplink Admin Portal</h1>
       </div>
       <nav className="flex-1 py-4 overflow-y-auto">
         <ul>

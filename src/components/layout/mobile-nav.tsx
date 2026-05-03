@@ -42,7 +42,7 @@ export function MobileHeader() {
   return (
     <>
       <header className="md:hidden bg-sidebar-background py-4 px-4 border-b border-sidebar-border flex items-center justify-between">
-        <h1 className="text-xl font-bold text-primary">Choplink</h1>
+        <h1 className="text-xl font-bold text-primary">Choplink Admin Portal</h1>
         <button 
           className="text-sidebar-foreground focus:outline-none"
           onClick={toggleMenu}

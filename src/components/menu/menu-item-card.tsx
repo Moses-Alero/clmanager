@@ -1,19 +1,16 @@
 import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { 
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger 
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
-import { 
-  useUpdateMenuItem, 
-  useDeleteMenuItem 
-} from "@/hooks/use-menu-items";
-import { type MenuItem } from "../../../shared/schema";
-import { 
+import { useUpdateMenuItem, useDeleteMenuItem } from "@/hooks/use-menu-items";
+import type { AdminMenuItem } from "@/lib/types";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -27,30 +24,31 @@ import { formatCurrency } from "@/lib/utils";
 import { EditMenuItemDialog } from "./add-menu-item-dialog";
 
 interface MenuItemCardProps {
-  menuItem: MenuItem;
+  menuItem: AdminMenuItem;
   restaurantId: number;
 }
 
 export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  
+
   const { toast } = useToast();
   const updateMenuItem = useUpdateMenuItem();
   const deleteMenuItem = useDeleteMenuItem();
 
   const isAvailable = menuItem.status === "available";
-  
+
   const toggleAvailability = async () => {
     try {
       await updateMenuItem.mutateAsync({
-        id: menuItem.id,
+        id: menuItem.id!,
         restaurantId,
         data: {
-          status: isAvailable ? "unavailable" : "available"
-        }
+          ...menuItem,
+          status: isAvailable ? "unavailable" : "available",
+        },
       });
-      
+
       toast({
         title: "Success",
         description: `Item marked as ${isAvailable ? "unavailable" : "available"}`,
@@ -58,45 +56,46 @@ export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
     } catch (error) {
       toast({
         title: "Error",
-        description: error instanceof Error ? error.message : "Failed to update item status",
+        description:
+          error instanceof Error ? error.message : "Failed to update item status",
         variant: "destructive",
       });
     }
   };
-  
+
   const handleDelete = async () => {
     try {
       await deleteMenuItem.mutateAsync({
-        id: menuItem.id,
-        restaurantId
+        id: menuItem.id!,
+        restaurantId,
       });
-      
+
       toast({
         title: "Success",
         description: "Menu item deleted successfully",
       });
-      
+
       setIsDeleteDialogOpen(false);
     } catch (error) {
       toast({
         title: "Error",
-        description: error instanceof Error ? error.message : "Failed to delete menu item",
+        description:
+          error instanceof Error ? error.message : "Failed to delete menu item",
         variant: "destructive",
       });
     }
   };
-  
-  // Get image based on dish type
+
   const getMenuItemImage = () => {
+    if (menuItem.image_url) return menuItem.image_url;
+
     switch (menuItem.dish_type) {
       case "main":
         return "https://images.unsplash.com/photo-1604329760661-e71dc83f8f26?ixlib=rb-1.2.1&auto=format&fit=crop&w=800&h=400&q=80";
       case "side":
         return "https://potatorolls.com/wp-content/uploads/2020/06/Summer-Food-Drink-Pairing.jpg";
       case "chicken":
-        return "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fcdn.tasteatlas.com%2Fimages%2Fsocial%2F733cd5be69a84534b648fca6ef98b2a2.jpg&f=1&nofb=1&ipt=ebf960f3047ba0696755ddec757cd31d6e7d9295ab494ebd9f65e4d1647df628";
-      case "dessert":
-        return "https://images.unsplash.com/photo-1587314168485-3236d6710381?ixlib=rb-1.2.1&auto=format&fit=crop&w=800&h=400&q=80";
+        return "https://images.unsplash.com/photo-1527477396000-e27163b481c2?auto=format&fit=crop&w=800&h=400&q=80";
       case "drink":
         return "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?ixlib=rb-1.2.1&auto=format&fit=crop&w=800&h=400&q=80";
       default:
@@ -108,31 +107,55 @@ export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
     <>
       <Card className="bg-card rounded-lg overflow-hidden shadow-md hover:shadow-lg transition-all duration-300">
         <div className="relative h-48">
-          <img 
-            src={getMenuItemImage()} 
+          <img
+            src={getMenuItemImage()}
             alt={menuItem.name}
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-background to-transparent"></div>
           <div className="absolute top-0 right-0 p-2">
-            <span className={`${isAvailable ? "bg-green-600" : "bg-destructive"} text-white text-xs font-semibold px-2 py-1 rounded-full`}>
+            <span
+              className={`${isAvailable ? "bg-primary" : "bg-destructive"} text-white text-xs font-semibold px-2 py-1 rounded-full`}
+            >
               {isAvailable ? "Available" : "Unavailable"}
             </span>
           </div>
         </div>
         <CardContent className="p-4">
-          <div className="flex justify-between items-start mb-2">
-            <h4 className="text-lg font-semibold">{menuItem.name}</h4>
-            <span className="text-primary font-medium">
-              {formatCurrency(menuItem.price)}
+          <div className="flex justify-between items-start mb-2 gap-3">
+            <div>
+              <h4 className="text-lg font-semibold">{menuItem.name}</h4>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide mt-1">
+                {menuItem.dish_type || "main"}
+              </p>
+            </div>
+            <span className="text-primary font-medium whitespace-nowrap">
+              {formatCurrency(menuItem.price ?? 0)}
             </span>
           </div>
-          <p className="text-muted-foreground text-sm mb-4">
-            {menuItem.description || "No description available"}
-          </p>
+          <div className="mb-4 grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-lg border border-border bg-muted/30 p-3">
+              <p className="text-muted-foreground mb-1">Max portions</p>
+              <p className="font-medium">{menuItem.max_portion ?? "—"}</p>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/30 p-3">
+              <p className="text-muted-foreground mb-1">Status</p>
+              <p className="font-medium">{isAvailable ? "Available" : "Unavailable"}</p>
+            </div>
+          </div>
           <div className="flex items-center justify-between">
-            <span className="text-muted-foreground text-xs">Max: {menuItem.max_portion} portions</span>
+            <span className="text-muted-foreground text-sm">Admin menu item controls</span>
             <div className="flex space-x-2">
+              <div
+                className="flex items-center cursor-pointer"
+                onClick={toggleAvailability}
+              >
+                <span
+                  className={`material-icons mr-2 text-sm ${isAvailable ? "text-primary" : "text-muted-foreground"}`}
+                >
+                  {isAvailable ? "toggle_on" : "toggle_off"}
+                </span>
+              </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon">
@@ -140,25 +163,27 @@ export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="bg-card border-border">
-                  <DropdownMenuItem 
+                  <DropdownMenuItem
                     className="flex items-center cursor-pointer"
                     onClick={() => setIsEditDialogOpen(true)}
                   >
                     <span className="material-icons mr-2 text-secondary text-sm">edit</span>
                     Edit
                   </DropdownMenuItem>
-                  <DropdownMenuItem 
+                  <DropdownMenuItem
                     className="flex items-center cursor-pointer"
                     onClick={() => setIsDeleteDialogOpen(true)}
                   >
                     <span className="material-icons mr-2 text-destructive text-sm">delete</span>
                     Delete
                   </DropdownMenuItem>
-                  <DropdownMenuItem 
+                  <DropdownMenuItem
                     className="flex items-center cursor-pointer"
                     onClick={toggleAvailability}
                   >
-                    <span className={`material-icons mr-2 text-sm ${isAvailable ? "text-green-600" : "text-muted-foreground"}`}>
+                    <span
+                      className={`material-icons mr-2 text-sm ${isAvailable ? "text-primary" : "text-muted-foreground"}`}
+                    >
                       {isAvailable ? "toggle_on" : "toggle_off"}
                     </span>
                     {isAvailable ? "Mark Unavailable" : "Mark Available"}
@@ -170,7 +195,6 @@ export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
         </CardContent>
       </Card>
 
-      {/* Delete confirmation dialog */}
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <AlertDialogContent className="bg-background border-border">
           <AlertDialogHeader>
@@ -181,7 +205,7 @@ export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="border-border">Cancel</AlertDialogCancel>
-            <AlertDialogAction 
+            <AlertDialogAction
               onClick={handleDelete}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
@@ -191,12 +215,11 @@ export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Edit dialog */}
-      <EditMenuItemDialog 
-        open={isEditDialogOpen} 
-        onOpenChange={setIsEditDialogOpen} 
-        menuItem={menuItem} 
-        restaurantId={restaurantId} 
+      <EditMenuItemDialog
+        open={isEditDialogOpen}
+        onOpenChange={setIsEditDialogOpen}
+        menuItem={menuItem}
+        restaurantId={restaurantId}
       />
     </>
   );

@@ -1,10 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
-import { type InsertRestaurant } from "../../shared/schema";
-import { RestaurantResponse, RestaurantsResponse } from "@/lib/types";
+import type {
+  AdminRestaurant,
+  GenericSuccessResponse,
+  RestaurantFormData,
+  RestaurantsResponse,
+} from "@/lib/types";
 import { api } from "@/services/api";
 
-// Hook to fetch all restaurants
 export function useRestaurants() {
   return useQuery<RestaurantsResponse, Error>({
     queryKey: ["/restaurant"],
@@ -12,40 +15,58 @@ export function useRestaurants() {
   });
 }
 
-// Hook to fetch a single restaurant by ID
 export function useRestaurant(id: number) {
-  return useQuery<RestaurantResponse, Error>({
+  return useQuery<AdminRestaurant, Error>({
     queryKey: ["/restaurant", id],
-    queryFn: () => api.getRestaurant(id),
+    queryFn: async () => {
+      const response = await queryClient.ensureQueryData<RestaurantsResponse>({
+        queryKey: ["/restaurant"],
+        queryFn: () => api.getRestaurants(),
+      });
+
+      const restaurant = response.result.find((item) => item.id === id);
+
+      if (!restaurant) {
+        throw new Error("Restaurant not found");
+      }
+
+      return restaurant;
+    },
     enabled: !!id,
   });
 }
 
-// Hook to create a new restaurant
 export function useCreateRestaurant() {
-  return useMutation<RestaurantResponse, Error, InsertRestaurant>({
+  return useMutation<GenericSuccessResponse, Error, RestaurantFormData>({
     mutationFn: (data) => api.createRestaurant(data),
     onSuccess: () => {
-      // Invalidate the query cache for restaurants to refetch the list
       queryClient.invalidateQueries({ queryKey: ["/restaurant"] });
     },
   });
 }
 
-// Hook to update a restaurant
 export function useUpdateRestaurant() {
   return useMutation<
-    RestaurantResponse,
+    GenericSuccessResponse,
     Error,
-    { id: number; data: InsertRestaurant }
+    { id: number; data: RestaurantFormData }
   >({
     mutationFn: ({ id, data }) => api.updateRestaurant(id, data),
     onSuccess: (_, variables) => {
-      // Invalidate relevant queries
       queryClient.invalidateQueries({ queryKey: ["/restaurant"] });
       queryClient.invalidateQueries({
         queryKey: ["/restaurant", variables.id],
       });
+    },
+  });
+}
+
+export function useDeleteRestaurant() {
+  return useMutation<GenericSuccessResponse, Error, number>({
+    mutationFn: (id) => api.deleteRestaurant(id),
+    onSuccess: (_, id) => {
+      queryClient.invalidateQueries({ queryKey: ["/restaurant"] });
+      queryClient.removeQueries({ queryKey: ["/restaurant", id] });
     },
   });
 }
