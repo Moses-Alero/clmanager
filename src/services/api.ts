@@ -20,7 +20,7 @@ import type {
   UpsertRestaurantLocationPriceRequest,
 } from "@/lib/types";
 
-export const BASE_URL = "https://3sg1lkh5-8080.uks1.devtunnels.ms"; //"https://choplinks-bot.fly.dev";
+export const BASE_URL = "https://choplinks-bot.fly.dev";
 
 export const api = {
   getRestaurants: async (): Promise<RestaurantsResponse> => {
