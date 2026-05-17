@@ -94,7 +94,13 @@ export default function RestaurantMenu() {
       ) : null}
 
       {restaurant ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <div className="mb-8 space-y-4">
+          {restaurant.is_active === false ? (
+            <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-yellow-200">
+              This restaurant is currently inactive and hidden from customer-facing surfaces.
+            </div>
+          ) : null}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="rounded-lg border border-border bg-card p-4">
             <p className="text-sm text-muted-foreground mb-1">Plate price</p>
             <p className="text-xl font-semibold">
@@ -115,6 +121,7 @@ export default function RestaurantMenu() {
             <p className="text-sm text-muted-foreground mb-1">Total menu items</p>
             <p className="text-xl font-semibold">{restaurant.total_menu_items ?? menuData?.result.length ?? 0}</p>
           </div>
+        </div>
         </div>
       ) : null}
 

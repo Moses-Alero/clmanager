@@ -8,6 +8,7 @@ info:
     Includes:
     - Telegram auth endpoints
     - Cart endpoints
+    - Payment endpoints
     - Location endpoints
     - Public restaurant and search endpoints
     - Restaurant admin endpoints
@@ -32,6 +33,8 @@ tags:
     description: Telegram app authentication and current-user lookup.
   - name: Cart
     description: Authenticated app cart operations. Cart owns selected location, referral code, and user info.
+  - name: Payments
+    description: Authenticated payment initialization, verification, cancellation, status lookup, and provider webhook processing.
   - name: Location
     description: Predefined admin-managed locations and restaurant-to-location delivery price overrides.
   - name: Public Discovery
@@ -108,6 +111,7 @@ paths:
         - delivery uses restaurant-location override when available
         - fallback uses restaurant default `delivery_fee`
         - transaction fee is applied once per cart
+        - service charge is applied once per cart
         - referral discount is applied once per cart when referral code exists in ambassadors table
       security:
         - bearerAuth: []
@@ -145,6 +149,189 @@ paths:
                 $ref: '#/components/schemas/CartSuccessResponse'
         '401':
           description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /payments/initialize:
+    post:
+      tags: [Payments]
+      summary: Initialize payment for active cart
+      description: |
+        Initializes provider payment session for one active cart.
+
+        Behavior:
+        - requires `cart_id`, `email`, and frontend `callback_url`
+        - stores email on user profile for future default use
+        - allows only one pending payment per cart
+        - locks cart after successful initialization
+        - returns provider authorization details for frontend popup launch
+        - frontend should provide Paystack public key locally; backend does not return it
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitializePaymentRequest'
+      responses:
+        '200':
+          description: Payment initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentInitializeSuccessResponse'
+        '400':
+          description: Invalid request, cart invalid, or cart locked/empty
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /payments/verify:
+    post:
+      tags: [Payments]
+      summary: Verify payment by reference
+      description: |
+        Frontend callback page should call this after provider popup redirects back.
+
+        Behavior:
+        - verifies payment server-side with provider
+        - does not trust frontend callback alone
+        - on success, finalizes cart and marks child orders paid/completed
+        - if payment fails or is cancelled, cart is unlocked for further edits
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyPaymentRequest'
+      responses:
+        '200':
+          description: Payment verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentSuccessResponse'
+        '400':
+          description: Invalid request or payment mismatch/failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /payments/cancel:
+    post:
+      tags: [Payments]
+      summary: Cancel pending payment and unlock cart
+      description: |
+        Cancels one pending payment reference for authenticated user.
+
+        Useful when popup is closed or user aborts payment.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelPaymentRequest'
+      responses:
+        '200':
+          description: Payment cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentSuccessResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /payments/{reference}:
+    get:
+      tags: [Payments]
+      summary: Get payment status by reference
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          schema:
+            type: string
+          example: pay_123_456
+      responses:
+        '200':
+          description: Payment status fetched
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentSuccessResponse'
+        '400':
+          description: Invalid reference or payment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /payments/webhook:
+    post:
+      tags: [Payments]
+      summary: Provider webhook receiver
+      description: |
+        Public webhook endpoint for payment provider.
+
+        Behavior:
+        - validates provider signature
+        - stores raw event payload
+        - verifies reference server-side before finalizing cart
+        - idempotent against repeated events
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Webhook processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessResponse'
+        '400':
+          description: Invalid webhook payload or signature
           content:
             application/json:
               schema:
@@ -225,7 +412,11 @@ paths:
         Requires `order_id`.
 
         This allows multiple child dish groups from same restaurant in one cart.
-        Quantity is integer-only in current backend contract.
+
+        Quantity rules:
+        - minimum quantity is `1`
+        - restaurants with `supports_fractional_quantity = false` accept whole-number quantities only
+        - restaurants with `supports_fractional_quantity = true` accept quantities in `0.5` steps starting from `1`
       security:
         - bearerAuth: []
       requestBody:
@@ -456,26 +647,22 @@ paths:
   /cart/checkout:
     post:
       tags: [Cart]
-      summary: Checkout active cart
+      summary: Deprecated frontend checkout route
       description: |
-        Finalizes active cart.
+        Deprecated for frontend payment flow.
 
-        Behavior:
-        - requires selected cart location when cart has orders
-        - propagates cart-level `user_info` and `referral_code` to child orders
-        - marks all child orders as completed
-        - keeps pricing based on selected cart location and unique restaurants in cart
+        Frontend should use:
+        1. `POST /payments/initialize`
+        2. provider popup callback page
+        3. `POST /payments/verify`
+
+        This route now returns an error for frontend payment flow.
+      deprecated: true
       security:
         - bearerAuth: []
       responses:
-        '200':
-          description: Cart checked out successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CartSuccessResponse'
         '400':
-          description: Cart not found or empty
+          description: Deprecated route for frontend payment flow
           content:
             application/json:
               schema:
@@ -574,8 +761,8 @@ paths:
         Notes:
         - returns only data safe for customer-facing read use
         - several rich display fields may be `null` when backend has no stored value
-        - `supports_fractional_quantity` is currently `false`
-        - `quantity_step` is currently `1`
+        - `supports_fractional_quantity` indicates whether restaurant accepts half-step quantity updates
+        - `quantity_step` is `0.5` when fractional quantities are supported, otherwise `1`
       responses:
         '200':
           description: Restaurants fetched successfully
@@ -1074,6 +1261,56 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /restaurant/{id}/status:
+    patch:
+      tags: [Restaurant]
+      summary: Enable or disable restaurant visibility
+      description: |
+        Admin-only restaurant status toggle.
+
+        Behavior:
+        - `is_active = false` hides restaurant from public discovery, detail, menu, and search endpoints
+        - inactive restaurants cannot be used for new cart order creation
+        - `is_active = true` restores customer visibility
+      security:
+        - abidoShakerHeader: []
+      parameters:
+        - $ref: '#/components/parameters/RestaurantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRestaurantStatusRequest'
+            examples:
+              disableRestaurant:
+                value:
+                  is_active: false
+              enableRestaurant:
+                value:
+                  is_active: true
+      responses:
+        '200':
+          description: Restaurant status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccessResponse'
+        '400':
+          description: Invalid payload or missing admin header
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/AbidoShakerErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /menu/{id}:
     post:
       tags: [Menu]
@@ -1267,12 +1504,79 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /referral/{code}/status:
+    patch:
+      tags: [Referral]
+      summary: Enable or disable ambassador code
+      description: |
+        Admin-only ambassador status toggle.
+
+        Behavior:
+        - `enabled = false` makes ambassador code invalid for cart referral application
+        - `enabled = true` restores ambassador code usability
+      security:
+        - abidoShakerHeader: []
+      parameters:
+        - $ref: '#/components/parameters/AmbassadorCode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAmbassadorStatusRequest'
+            examples:
+              disableAmbassador:
+                value:
+                  enabled: false
+              enableAmbassador:
+                value:
+                  enabled: true
+      responses:
+        '200':
+          description: Ambassador status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AmbassadorSuccessResponse'
+        '400':
+          description: Invalid payload, ambassador not found, or missing admin header
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/AbidoShakerErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /referral/orders/all:
     get:
       tags: [Referral]
-      summary: Get all orders
+      summary: Get paginated admin order list
+      description: |
+        Admin-only paginated list of checked-out carts with customer, location, payment, child order, and line-item details.
       security:
         - abidoShakerHeader: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         '200':
           description: Orders fetched successfully
@@ -1281,11 +1585,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/OrdersSuccessResponse'
         '400':
-          description: Missing or invalid admin header
+          description: Invalid pagination or missing admin header
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AbidoShakerErrorResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/AbidoShakerErrorResponse'
         '500':
           description: Internal server error
           content:
@@ -1341,6 +1647,13 @@ components:
       schema:
         type: integer
       example: 1
+    AmbassadorCode:
+      name: code
+      in: path
+      required: true
+      schema:
+        type: string
+      example: AMB001
 
   schemas:
     ResponseBase:
@@ -1408,6 +1721,9 @@ components:
         photo_url:
           type: string
           nullable: true
+        email:
+          type: string
+          nullable: true
       required: [id, telegram_id, first_name]
 
     AuthResult:
@@ -1458,6 +1774,12 @@ components:
         delivery_fee:
           type: integer
           format: int64
+        supports_fractional_quantity:
+          type: boolean
+          example: false
+        is_active:
+          type: boolean
+          example: true
         total_menu_items:
           type: integer
       required: [name]
@@ -1534,7 +1856,7 @@ components:
 
     PublicMenuItem:
       type: object
-      description: Customer-facing menu item payload. Fractional quantity is currently unsupported.
+      description: Customer-facing menu item payload. Fractional quantity support inherits from the owning restaurant.
       properties:
         id:
           type: integer
@@ -1619,16 +1941,35 @@ components:
     Ambassador:
       type: object
       properties:
+        id:
+          type: integer
         code:
           type: string
         name:
           type: string
           nullable: true
+        enabled:
+          type: boolean
+          example: true
         sales_count:
           type: integer
           format: int64
           nullable: true
-      required: [code]
+      required: [code, enabled]
+
+    UpdateAmbassadorStatusRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required: [enabled]
+
+    UpdateRestaurantStatusRequest:
+      type: object
+      properties:
+        is_active:
+          type: boolean
+      required: [is_active]
 
     Order:
       type: object
@@ -1654,6 +1995,141 @@ components:
           type: string
       required: [id, restaurant_id, user_id, paid_status, status, created_at]
 
+    AdminOrderUser:
+      type: object
+      properties:
+        id:
+          type: integer
+        telegram_id:
+          type: integer
+          format: int64
+        username:
+          type: string
+          nullable: true
+        first_name:
+          type: string
+        last_name:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+      required: [id, telegram_id, first_name]
+
+    AdminOrderItem:
+      type: object
+      properties:
+        order_item_id:
+          type: integer
+        menu_item_id:
+          type: integer
+        name:
+          type: string
+        image_url:
+          type: string
+          nullable: true
+        quantity:
+          type: number
+          format: float
+        unit_price:
+          type: integer
+        line_total:
+          type: integer
+        status:
+          type: string
+      required: [order_item_id, menu_item_id, name, quantity, unit_price, line_total, status]
+
+    AdminOrderGroup:
+      type: object
+      properties:
+        id:
+          type: integer
+        restaurant_id:
+          type: integer
+        restaurant_name:
+          type: string
+        paid_status:
+          type: string
+        status:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOrderItem'
+      required: [id, restaurant_id, restaurant_name, paid_status, status, items]
+
+    AdminOrder:
+      type: object
+      properties:
+        cart_id:
+          type: integer
+        code:
+          type: string
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        customer:
+          $ref: '#/components/schemas/AdminOrderUser'
+        location:
+          allOf:
+            - $ref: '#/components/schemas/Location'
+          nullable: true
+        user_info:
+          type: string
+          nullable: true
+        referral_code:
+          type: string
+          nullable: true
+        amount_paid:
+          type: integer
+          format: int64
+          nullable: true
+        payment_reference:
+          type: string
+          nullable: true
+        payment_status:
+          type: string
+          nullable: true
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOrderGroup'
+      required: [cart_id, code, status, created_at, updated_at, customer, orders]
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total_items:
+          type: integer
+          format: int64
+        total_pages:
+          type: integer
+      required: [page, page_size, total_items, total_pages]
+
+    AdminOrdersPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOrder'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+      required: [items, pagination]
+
     OrderHistoryOrderItem:
       type: object
       properties:
@@ -1668,7 +2144,9 @@ components:
           type: string
           nullable: true
         quantity:
-          type: integer
+          type: number
+          format: float
+          example: 1.5
         exists:
           type: boolean
         available:
@@ -1799,7 +2277,9 @@ components:
         id:
           type: integer
         quantity:
-          type: integer
+          type: number
+          format: float
+          example: 1.5
         item:
           $ref: '#/components/schemas/MenuItem'
       required: [id, quantity, item]
@@ -1839,12 +2319,17 @@ components:
       description: |
         User-owned cart.
 
+        `code` is master order code frontend can display to user for order identification.
+
         `location_id` and `location` represent selected predefined location for whole cart.
         All child orders use this same cart location for delivery pricing.
       properties:
         id:
           type: integer
           example: 12
+        code:
+          type: string
+          example: "#482193"
         user_id:
           type: integer
           example: 3
@@ -1864,6 +2349,9 @@ components:
           type: string
           nullable: true
           example: No pepper please
+        payment_locked:
+          type: boolean
+          example: false
         status:
           type: string
           enum: [active, checked_out]
@@ -1873,7 +2361,7 @@ components:
             $ref: '#/components/schemas/CartOrder'
         summary:
           $ref: '#/components/schemas/CartSummary'
-      required: [id, user_id, status, orders, summary]
+      required: [id, code, user_id, payment_locked, status, orders, summary]
 
     CreateCartOrderRequest:
       type: object
@@ -1884,23 +2372,37 @@ components:
 
     AddCartItemRequest:
       type: object
+      description: |
+        Quantity rules depend on the target order's restaurant.
+
+        - minimum quantity is `1`
+        - if restaurant supports fractional quantities, valid examples are `1`, `1.5`, `2`
+        - otherwise quantity must be a whole number
       properties:
         order_id:
           type: integer
         menu_item_id:
           type: integer
         quantity:
-          type: integer
+          type: number
+          format: float
           default: 1
+          example: 1.5
       required: [order_id, menu_item_id]
 
     UpdateCartItemRequest:
       type: object
-      description: Integer-only quantity update. Fractional or half-step quantity is not supported in current backend contract.
+      description: |
+        Quantity rules depend on the target order's restaurant.
+
+        - minimum quantity is `1`
+        - if restaurant supports fractional quantities, quantity must be in `0.5` steps
+        - otherwise quantity must be a whole number
       properties:
         quantity:
-          type: integer
-          example: 2
+          type: number
+          format: float
+          example: 1.5
       required: [quantity]
 
     UpdateCartInfoRequest:
@@ -1925,6 +2427,105 @@ components:
         referral_code:
           type: string
           nullable: true
+
+    InitializePaymentRequest:
+      type: object
+      properties:
+        cart_id:
+          type: integer
+          example: 12
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        callback_url:
+          type: string
+          example: https://app.example.com/payments/callback
+      required: [cart_id, email, callback_url]
+
+    VerifyPaymentRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          example: pay_1_1746212345
+      required: [reference]
+
+    CancelPaymentRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          example: pay_1_1746212345
+      required: [reference]
+
+    Payment:
+      type: object
+      properties:
+        id:
+          type: integer
+        cart_id:
+          type: integer
+        user_id:
+          type: integer
+        provider:
+          type: string
+          example: paystack
+        reference:
+          type: string
+        status:
+          type: string
+          enum: [initialized, pending, success, failed, cancelled, expired]
+        amount:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          example: NGN
+        email:
+          type: string
+          format: email
+        authorization_url:
+          type: string
+          nullable: true
+        access_code:
+          type: string
+          nullable: true
+        callback_url:
+          type: string
+          nullable: true
+        paid_at:
+          type: string
+          nullable: true
+          format: date-time
+      required: [id, cart_id, user_id, provider, reference, status, amount, currency, email]
+
+    PaymentInitializeResult:
+      type: object
+      properties:
+        provider:
+          type: string
+          example: paystack
+        reference:
+          type: string
+        authorization_url:
+          type: string
+          nullable: true
+        access_code:
+          type: string
+          nullable: true
+        amount:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        email:
+          type: string
+          format: email
+        status:
+          type: string
+          enum: [initialized, pending, success, failed, cancelled, expired]
+      required: [provider, reference, amount, currency, email, status]
 
     CreateLocationRequest:
       type: object
@@ -1999,6 +2600,17 @@ components:
               items:
                 $ref: '#/components/schemas/Ambassador'
 
+    AmbassadorSuccessResponse:
+      allOf:
+        - $ref: '#/components/schemas/ResponseBase'
+        - type: object
+          properties:
+            status:
+              type: string
+              enum: [success]
+            result:
+              $ref: '#/components/schemas/Ambassador'
+
     OrdersSuccessResponse:
       allOf:
         - $ref: '#/components/schemas/ResponseBase'
@@ -2008,9 +2620,7 @@ components:
               type: string
               enum: [success]
             result:
-              type: array
-              items:
-                $ref: '#/components/schemas/Order'
+              $ref: '#/components/schemas/AdminOrdersPage'
 
     OrderHistoryListSuccessResponse:
       allOf:
@@ -2035,6 +2645,28 @@ components:
               enum: [success]
             result:
               $ref: '#/components/schemas/OrderHistoryItem'
+
+    PaymentInitializeSuccessResponse:
+      allOf:
+        - $ref: '#/components/schemas/ResponseBase'
+        - type: object
+          properties:
+            status:
+              type: string
+              enum: [success]
+            result:
+              $ref: '#/components/schemas/PaymentInitializeResult'
+
+    PaymentSuccessResponse:
+      allOf:
+        - $ref: '#/components/schemas/ResponseBase'
+        - type: object
+          properties:
+            status:
+              type: string
+              enum: [success]
+            result:
+              $ref: '#/components/schemas/Payment'
 
     PublicRestaurantsSuccessResponse:
       allOf:

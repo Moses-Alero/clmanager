@@ -24,6 +24,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 
 export const formSchema = z.object({
   name: z.string().min(2, {
@@ -36,6 +37,8 @@ export const formSchema = z.object({
   delivery_fee: z.coerce.number().min(0, {
     message: "Delivery fee must be zero or greater.",
   }).optional(),
+  supports_fractional_quantity: z.boolean().default(false),
+  is_active: z.boolean().default(true),
 });
 
 export type FormData = z.infer<typeof formSchema>;
@@ -52,6 +55,8 @@ export function AddRestaurantDialog() {
       image_url: "",
       plate_price: 0,
       delivery_fee: 0,
+      supports_fractional_quantity: false,
+      is_active: true,
     },
   });
 
@@ -79,12 +84,12 @@ export function AddRestaurantDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="bg-primary hover:bg-primary/90 text-primary-foreground transition-all duration-200 w-full sm:w-auto flex items-center justify-center">
+        <Button className="flex w-full items-center justify-center bg-primary text-primary-foreground transition-all duration-200 hover:bg-primary/90 sm:w-auto">
           <span className="material-icons mr-2">add</span>
           <span>Add Restaurant</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="bg-background border-border text-foreground sm:max-w-[480px]">
+      <DialogContent className="border-border bg-background text-foreground sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold">Add New Restaurant</DialogTitle>
           <DialogDescription className="text-muted-foreground">
@@ -102,7 +107,7 @@ export function AddRestaurantDialog() {
                   <FormControl>
                     <Input
                       placeholder="Enter restaurant name"
-                      className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                      className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
                       {...field}
                     />
                   </FormControl>
@@ -120,7 +125,7 @@ export function AddRestaurantDialog() {
                   <FormControl>
                     <Input
                       placeholder="https://example.com/image.jpg"
-                      className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                      className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
                       {...field}
                     />
                   </FormControl>
@@ -129,7 +134,7 @@ export function AddRestaurantDialog() {
               )}
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="plate_price"
@@ -140,7 +145,7 @@ export function AddRestaurantDialog() {
                       <Input
                         type="number"
                         placeholder="Enter plate price"
-                        className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                        className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
                         {...field}
                       />
                     </FormControl>
@@ -158,7 +163,7 @@ export function AddRestaurantDialog() {
                       <Input
                         type="number"
                         placeholder="Enter delivery fee"
-                        className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                        className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
                         {...field}
                       />
                     </FormControl>
@@ -167,6 +172,42 @@ export function AddRestaurantDialog() {
                 )}
               />
             </div>
+
+            <FormField
+              control={form.control}
+              name="supports_fractional_quantity"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border border-border p-4">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-foreground">Fractional Quantity</FormLabel>
+                    <p className="text-sm text-muted-foreground">
+                      Allow half-step ordering behavior for this restaurant.
+                    </p>
+                  </div>
+                  <FormControl>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="is_active"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border border-border p-4">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-foreground">Restaurant Visibility</FormLabel>
+                    <p className="text-sm text-muted-foreground">
+                      Restaurant will be {field.value ? "visible to customers" : "hidden from customers"}.
+                    </p>
+                  </div>
+                  <FormControl>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
             <DialogFooter className="mt-6">
               <Button
@@ -180,7 +221,7 @@ export function AddRestaurantDialog() {
               <Button
                 type="submit"
                 disabled={createRestaurant.isPending}
-                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {createRestaurant.isPending ? "Creating..." : "Create Restaurant"}
               </Button>

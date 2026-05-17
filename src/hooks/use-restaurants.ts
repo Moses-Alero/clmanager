@@ -5,6 +5,7 @@ import type {
   GenericSuccessResponse,
   RestaurantFormData,
   RestaurantsResponse,
+  UpdateRestaurantStatusRequest,
 } from "@/lib/types";
 import { api } from "@/services/api";
 
@@ -57,6 +58,20 @@ export function useUpdateRestaurant() {
       queryClient.invalidateQueries({
         queryKey: ["/restaurant", variables.id],
       });
+    },
+  });
+}
+
+export function useUpdateRestaurantStatus() {
+  return useMutation<
+    GenericSuccessResponse,
+    Error,
+    { id: number; data: UpdateRestaurantStatusRequest }
+  >({
+    mutationFn: ({ id, data }) => api.updateRestaurantStatus(id, data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/restaurant"] });
+      queryClient.invalidateQueries({ queryKey: ["/restaurant", variables.id] });
     },
   });
 }

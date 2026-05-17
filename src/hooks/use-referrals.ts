@@ -2,9 +2,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { queryClient } from "@/lib/queryClient";
 import type {
+  AmbassadorResponse,
   AmbassadorsResponse,
   CreateAmbassadorRequest,
   GenericSuccessResponse,
+  UpdateAmbassadorStatusRequest,
 } from "@/lib/types";
 
 export function useAmbassadors() {
@@ -19,6 +21,20 @@ export function useCreateAmbassador() {
     mutationFn: (data) => api.createAmbassador(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/referral"] });
+    },
+  });
+}
+
+export function useUpdateAmbassadorStatus() {
+  return useMutation<
+    AmbassadorResponse,
+    Error,
+    { code: string; data: UpdateAmbassadorStatusRequest }
+  >({
+    mutationFn: ({ code, data }) => api.updateAmbassadorStatus(code, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/referral"] });
+      queryClient.invalidateQueries({ queryKey: ["/referral/ambassadors/sales"] });
     },
   });
 }

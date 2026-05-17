@@ -147,19 +147,19 @@ export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
             <span className="text-muted-foreground text-sm">Admin menu item controls</span>
             <div className="flex space-x-2">
               <div
-                className="flex items-center cursor-pointer"
+                className="flex items-center cursor-pointer rounded-full border border-border bg-muted/30 px-2.5 py-1.5"
                 onClick={toggleAvailability}
               >
                 <span
-                  className={`material-icons mr-2 text-sm ${isAvailable ? "text-primary" : "text-muted-foreground"}`}
+                  className={`material-icons mr-2 text-xl ${isAvailable ? "text-primary" : "text-muted-foreground"}`}
                 >
                   {isAvailable ? "toggle_on" : "toggle_off"}
                 </span>
               </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon">
-                    <span className="material-icons text-muted-foreground hover:text-foreground">edit</span>
+                  <Button variant="ghost" size="icon" className="h-11 w-11">
+                    <span className="material-icons text-[22px] text-muted-foreground hover:text-foreground">edit</span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="bg-card border-border">
@@ -167,14 +167,14 @@ export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
                     className="flex items-center cursor-pointer"
                     onClick={() => setIsEditDialogOpen(true)}
                   >
-                    <span className="material-icons mr-2 text-secondary text-sm">edit</span>
+                    <span className="material-icons mr-2 text-secondary text-lg">edit</span>
                     Edit
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     className="flex items-center cursor-pointer"
                     onClick={() => setIsDeleteDialogOpen(true)}
                   >
-                    <span className="material-icons mr-2 text-destructive text-sm">delete</span>
+                    <span className="material-icons mr-2 text-destructive text-lg">delete</span>
                     Delete
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -182,7 +182,7 @@ export function MenuItemCard({ menuItem, restaurantId }: MenuItemCardProps) {
                     onClick={toggleAvailability}
                   >
                     <span
-                      className={`material-icons mr-2 text-sm ${isAvailable ? "text-primary" : "text-muted-foreground"}`}
+                      className={`material-icons mr-2 text-lg ${isAvailable ? "text-primary" : "text-muted-foreground"}`}
                     >
                       {isAvailable ? "toggle_on" : "toggle_off"}
                     </span>
